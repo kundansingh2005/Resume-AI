@@ -3,6 +3,22 @@ const bcrypt = require("bcryptjs")
 const jwt = require("jsonwebtoken")
 const tokenBlacklistModel = require("../models/blacklist.model")
 
+const COOKIE_OPTIONS = {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 24 * 60 * 60 * 1000
+}
+
+function getJwtSecret() {
+    if (!process.env.JWT_SECRET) {
+        const error = new Error("JWT_SECRET is not configured.")
+        error.statusCode = 500
+        throw error
+    }
+    return process.env.JWT_SECRET
+}
+
 /**
  * @name registerUserController
  * @description register a new user, expects username, email and password in the request body
@@ -10,7 +26,9 @@ const tokenBlacklistModel = require("../models/blacklist.model")
  */
 async function registerUserController(req, res) {
 
-    const { username, email, password } = req.body
+    const username = req.body.username?.trim()
+    const email = req.body.email?.trim().toLowerCase()
+    const password = req.body.password
 
     if (!username || !email || !password) {
         return res.status(400).json({
@@ -38,11 +56,11 @@ async function registerUserController(req, res) {
 
     const token = jwt.sign(
         { id: user._id, username: user.username },
-        process.env.JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token)
+    res.cookie("token", token, COOKIE_OPTIONS)
 
 
     res.status(201).json({
@@ -64,7 +82,14 @@ async function registerUserController(req, res) {
  */
 async function loginUserController(req, res) {
 
-    const { email, password } = req.body
+    const email = req.body.email?.trim().toLowerCase()
+    const password = req.body.password
+
+    if (!email || !password || typeof password !== "string") {
+        return res.status(400).json({
+            message: "Please provide email and password"
+        })
+    }
 
     const user = await userModel.findOne({ email })
 
@@ -84,11 +109,11 @@ async function loginUserController(req, res) {
 
     const token = jwt.sign(
         { id: user._id, username: user.username },
-        process.env.JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token)
+    res.cookie("token", token, COOKIE_OPTIONS)
     res.status(200).json({
         message: "User loggedIn successfully.",
         user: {
@@ -112,7 +137,11 @@ async function logoutUserController(req, res) {
         await tokenBlacklistModel.create({ token })
     }
 
-    res.clearCookie("token")
+    res.clearCookie("token", {
+        httpOnly: COOKIE_OPTIONS.httpOnly,
+        sameSite: COOKIE_OPTIONS.sameSite,
+        secure: COOKIE_OPTIONS.secure
+    })
 
     res.status(200).json({
         message: "User logged out successfully"
@@ -128,7 +157,11 @@ async function getMeController(req, res) {
 
     const user = await userModel.findById(req.user.id)
 
-
+    if (!user) {
+        return res.status(404).json({
+            message: "User not found"
+        })
+    }
 
     res.status(200).json({
         message: "User details fetched successfully",

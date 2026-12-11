@@ -1,3 +1,4 @@
+const mongoose = require("mongoose")
 const pdfParse = require("pdf-parse")
 const { generateInterviewReport, generateResumePdf } = require("../services/ai.service")
 const interviewReportModel = require("../models/interviewReport.model")
@@ -10,18 +11,43 @@ const interviewReportModel = require("../models/interviewReport.model")
  */
 async function generateInterViewReportController(req, res) {
 
-    const resumeContent = await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText()
-    const { selfDescription, jobDescription } = req.body
+    const selfDescription = req.body.selfDescription?.trim() || ""
+    const jobDescription = req.body.jobDescription?.trim() || ""
+
+    if (!jobDescription) {
+        return res.status(400).json({
+            message: "Job description is required."
+        })
+    }
+
+    if (!req.file && !selfDescription) {
+        return res.status(400).json({
+            message: "Either a resume PDF or a self description is required."
+        })
+    }
+
+    let resumeText = ""
+    if (req.file) {
+        const parser = new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))
+        const resumeContent = await parser.getText()
+        resumeText = resumeContent?.text || ""
+    }
+
+    if (!resumeText.trim() && !selfDescription) {
+        return res.status(400).json({
+            message: "Could not extract text from the uploaded PDF. Please upload a text-based PDF or provide a self description."
+        })
+    }
 
     const interViewReportByAi = await generateInterviewReport({
-        resume: resumeContent.text,
+        resume: resumeText,
         selfDescription,
         jobDescription
     })
 
     const interviewReport = await interviewReportModel.create({
         user: req.user.id,
-        resume: resumeContent.text,
+        resume: resumeText,
         selfDescription,
         jobDescription,
         ...interViewReportByAi
@@ -40,6 +66,12 @@ async function generateInterViewReportController(req, res) {
 async function getInterviewReportByIdController(req, res) {
 
     const { interviewId } = req.params
+
+    if (!mongoose.Types.ObjectId.isValid(interviewId)) {
+        return res.status(400).json({
+            message: "Invalid interview report ID."
+        })
+    }
 
     const interviewReport = await interviewReportModel.findOne({ _id: interviewId, user: req.user.id })
 
@@ -75,7 +107,13 @@ async function getAllInterviewReportsController(req, res) {
 async function generateResumePdfController(req, res) {
     const { interviewReportId } = req.params
 
-    const interviewReport = await interviewReportModel.findById(interviewReportId)
+    if (!mongoose.Types.ObjectId.isValid(interviewReportId)) {
+        return res.status(400).json({
+            message: "Invalid interview report ID."
+        })
+    }
+
+    const interviewReport = await interviewReportModel.findOne({ _id: interviewReportId, user: req.user.id })
 
     if (!interviewReport) {
         return res.status(404).json({

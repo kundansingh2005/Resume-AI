@@ -1,22 +1,41 @@
-import { createContext,useState } from "react";
+import { useEffect, useState } from "react";
+import { AuthContext } from "./authContext.js";
+import { getMe } from "./services/auth.api.js";
 
+export const AuthProvider = ({ children }) => {
+    const [user, setUser] = useState(null);
+    const [loading, setLoading] = useState(true);
 
-export const AuthContext = createContext()
+    useEffect(() => {
+        let isMounted = true;
 
+        const getAndSetUser = async () => {
+            try {
+                const data = await getMe();
+                if (isMounted) {
+                    setUser(data.user);
+                }
+            } catch {
+                if (isMounted) {
+                    setUser(null);
+                }
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        };
 
-export const AuthProvider = ({ children }) => { 
+        getAndSetUser();
 
-    const [user, setUser] = useState(null)
-    const [loading, setLoading] = useState(true)
-
-    
-
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     return (
-        <AuthContext.Provider value={{user,setUser,loading,setLoading}} >
+        <AuthContext.Provider value={{ user, setUser, loading, setLoading }}>
             {children}
         </AuthContext.Provider>
-    )
-
-    
-}
+    );
+};

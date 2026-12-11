@@ -15,6 +15,15 @@ main{
         gap: 1rem;
     }
 
+    .form-error{
+        padding: 0.65rem 0.9rem;
+        border-radius: 0.5rem;
+        background-color: rgba(#ff4d4d, 0.14);
+        border: 1px solid rgba(#ff4d4d, 0.4);
+        color: #ff8080;
+        font-size: 0.875rem;
+    }
+
     form{
         display: flex;
         flex-direction: column;

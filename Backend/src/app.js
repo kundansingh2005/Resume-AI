@@ -20,6 +20,27 @@ const interviewRouter = require("./routes/interview.routes")
 app.use("/api/auth", authRouter)
 app.use("/api/interview", interviewRouter)
 
+app.use((err, req, res, next) => {
+    if (res.headersSent) {
+        return next(err)
+    }
+
+    if (err.name === "MulterError") {
+        const message = err.code === "LIMIT_FILE_SIZE"
+            ? "Resume file size must be 3MB or less."
+            : err.message
+        return res.status(400).json({ message })
+    }
+
+    if (err.name === "CastError") {
+        return res.status(400).json({ message: "Invalid resource ID." })
+    }
+
+    const statusCode = err.statusCode || err.status || 500
+    return res.status(statusCode).json({
+        message: err.message || "Internal server error."
+    })
+})
 
 
 module.exports = app
